@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Register Student{% endblock %}
+{% block page_title %}Register New Student{% endblock %}
+
+{% block content %}
+<div class="two-col-register">
+  <!-- Form -->
+  <div class="card">
+    <div class="card-header"><h2>Student Details</h2></div>
+    <div class="form-body">
+      <div class="form-group">
+        <label for="student_id">Student ID *</label>
+        <input type="text" id="student_id" placeholder="e.g. STU001" autocomplete="off"/>
+      </div>
+      <div class="form-group">
+        <label for="name">Full Name *</label>
+        <input type="text" id="name" placeholder="e.g. Rugved Patil" autocomplete="off"/>
+      </div>
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="student@college.edu"/>
+      </div>
+      <div class="form-group">
+        <label for="department">Department</label>
+        <input type="text" id="department" placeholder="e.g. Computer Science"/>
+      </div>
+
+      <div class="capture-progress" id="captureProgress" style="display:none">
+        <div class="progress-label">
+          Captures: <span id="captureCount">0</span> / 5
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="startCapture">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/></svg>
+          Start Camera
+        </button>
+        <button class="btn btn-success" id="captureBtn" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+          Capture
+        </button>
+        <label class="auto-label" id="autoLabel" style="display:none">
+          <input type="checkbox" id="autoCapture" checked/>
+          Auto-capture
+        </label>
+        <button class="btn btn-accent" id="registerBtn" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/></svg>
+          Register
+        </button>
+      </div>
+
+      <div class="msg-box" id="msgBox"></div>
+    </div>
+  </div>
+
+  <!-- Camera preview -->
+  <div class="card camera-card">
+    <div class="card-header"><h2>Face Preview</h2></div>
+    <div class="camera-wrap" id="cameraWrap">
+      <div class="camera-placeholder" id="cameraPlaceholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/></svg>
+        <p>Camera will appear here</p>
+      </div>
+      <video id="video" autoplay playsinline style="display:none"></video>
+      <canvas id="overlay" style="display:none"></canvas>
+    </div>
+    <div class="thumbnails" id="thumbnails"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+let stream = null, frames = [], captureCount = 0, autoTimer = null;
+const NEEDED = 5;
+
+const video   = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const startBtn   = document.getElementById('startCapture');
+const captureBtn = document.getElementById('captureBtn');
+const registerBtn= document.getElementById('registerBtn');
+const countEl  = document.getElementById('captureCount');
+const fillEl   = document.getElementById('progressFill');
+const msgBox   = document.getElementById('msgBox');
+const placeholder= document.getElementById('cameraPlaceholder');
+const thumbs   = document.getElementById('thumbnails');
+const progress = document.getElementById('captureProgress');
+const autoLabel= document.getElementById('autoLabel');
+const autoCb   = document.getElementById('autoCapture');
+
+startBtn.addEventListener('click', async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480, facingMode:'user' } });
+    video.srcObject = stream;
+    video.style.display = 'block';
+    placeholder.style.display = 'none';
+    overlay.style.display = 'block';
+    captureBtn.disabled = false;
+    startBtn.textContent = 'Camera On';
+    startBtn.classList.add('btn-on');
+    progress.style.display = 'block';
+    autoLabel.style.display = 'flex';
+    startAutoCapture();
+  } catch(e) {
+    showMsg('Camera access denied: ' + e.message, 'error');
+  }
+});
+
+function startAutoCapture() {
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = setInterval(() => {
+    if (autoCb.checked && stream && captureCount < NEEDED) captureFrame();
+  }, 800);
+}
+
+function captureFrame() {
+  const ctx = overlay.getContext('2d');
+  overlay.width  = video.videoWidth;
+  overlay.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+  const b64 = overlay.toDataURL('image/jpeg', 0.92);
+  frames.push(b64);
+  captureCount++;
+  countEl.textContent = captureCount;
+  fillEl.style.width = Math.min(100, (captureCount / NEEDED) * 100) + '%';
+  const img = document.createElement('img');
+  img.src = b64; img.className = 'thumb';
+  thumbs.appendChild(img);
+  if (captureCount >= NEEDED) {
+    registerBtn.disabled = false;
+    if (autoTimer) clearInterval(autoTimer);
+    showMsg(`✅ ${NEEDED} frames captured. Click Register to complete.`, 'success');
+  } else {
+    showMsg(`Frame ${captureCount}/${NEEDED} captured`, 'info');
+  }
+}
+
+captureBtn.addEventListener('click', () => {
+  if (!stream || captureCount >= NEEDED) return;
+  captureFrame();
+});
+
+registerBtn.addEventListener('click', async () => {
+  const sid  = document.getElementById('student_id').value.trim();
+  const name = document.getElementById('name').value.trim();
+  if (!sid || !name) { showMsg('Student ID and Name are required.', 'error'); return; }
+  if (frames.length < 3) { showMsg('Capture at least 3 frames.', 'error'); return; }
+
+  registerBtn.disabled = true;
+  registerBtn.textContent = 'Registering…';
+  showMsg('Processing face data with AI model…', 'info');
+
+  try {
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        student_id: sid, name,
+        email: document.getElementById('email').value.trim(),
+        department: document.getElementById('department').value.trim(),
+        frames
+      })
+    });
+    const d = await res.json();
+    if (d.success) {
+      showMsg('✅ ' + d.message, 'success');
+      stopCamera();
+      frames = []; captureCount = 0;
+      countEl.textContent = '0'; fillEl.style.width = '0%';
+      thumbs.innerHTML = '';
+      document.querySelectorAll('input[type=text], input[type=email]').forEach(i => i.value = '');
+      captureBtn.disabled = true;
+      registerBtn.disabled = true;
+    } else {
+      showMsg('❌ ' + d.error, 'error');
+      registerBtn.disabled = false;
+    }
+  } catch(e) {
+    showMsg('Network error: ' + e.message, 'error');
+    registerBtn.disabled = false;
+  }
+  registerBtn.textContent = 'Register';
+});
+
+function stopCamera() {
+  if (autoTimer) clearInterval(autoTimer);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.style.display = 'none';
+  placeholder.style.display = 'flex';
+  startBtn.classList.remove('btn-on');
+  startBtn.textContent = 'Start Camera';
+  captureBtn.disabled = true;
+  autoLabel.style.display = 'none';
+}
+
+function showMsg(text, type) {
+  msgBox.textContent = text;
+  msgBox.className = 'msg-box ' + type;
+  msgBox.style.display = 'block';
+}
+
+{% endblock %}

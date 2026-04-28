@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card accent-indigo">
+    <div class="stat-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value">{{ total_students }}</div>
+      <div class="stat-label">Total Students</div>
+    </div>
+  </div>
+
+  <div class="stat-card accent-green">
+    <div class="stat-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value">{{ today_count }}</div>
+      <div class="stat-label">Present Today</div>
+    </div>
+  </div>
+
+  <div class="stat-card accent-red">
+    <div class="stat-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value">{{ absent_count }}</div>
+      <div class="stat-label">Absent Today</div>
+    </div>
+  </div>
+
+  <div class="stat-card accent-cyan">
+    <div class="stat-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/></svg>
+    </div>
+    <div class="stat-body">
+      <div class="stat-value" id="cacheCount">—</div>
+      <div class="stat-label">Faces Cached</div>
+    </div>
+  </div>
+</div>
+
+<div class="two-col">
+  <!-- Chart -->
+  <div class="card">
+    <div class="card-header">
+      <h2>Weekly Attendance</h2>
+      <span class="badge">Last 7 days</span>
+    </div>
+    <canvas id="weekChart" height="180"></canvas>
+  </div>
+
+  <!-- Recent -->
+  <div class="card">
+    <div class="card-header">
+      <h2>Today's Attendance</h2>
+      <span class="badge">{{ today_str }}</span>
+    </div>
+    <div class="recent-list">
+      {% for r in recent %}
+      <div class="recent-item">
+        <div class="avatar">{{ r.student.name[0] }}</div>
+        <div class="recent-info">
+          <span class="recent-name">{{ r.student.name }}</span>
+          <span class="recent-dept">{{ r.student.department or 'No dept.' }}</span>
+        </div>
+        <div class="recent-right">
+          <span class="status-badge {{ 'late' if r.status=='Late' else 'present' }}">{{ r.status }}</span>
+          <span class="recent-time">{{ r.time_in.strftime('%H:%M') }}</span>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state">No attendance marked yet today.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+const weekly = {{ weekly | tojson }};
+fetch('/api/stats').then(r=>r.json()).then(d=>{ document.getElementById('cacheCount').textContent=d.cache_size; });
+
+// Chart.js via CDN
+const s = document.createElement('script');
+s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4/dist/chart.umd.min.js';
+s.onload = () => {
+  const ctx = document.getElementById('weekChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: weekly.map(w => w.day),
+      datasets: [{
+        label: 'Students Present',
+        data: weekly.map(w => w.count),
+        backgroundColor: 'rgba(99,102,241,0.7)',
+        borderColor: '#6366f1',
+        borderWidth: 2,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: '#1e2a3a' } },
+        y: { ticks: { color: '#94a3b8', stepSize: 1 }, grid: { color: '#1e2a3a' }, beginAtZero: true }
+      }
+    }
+  });
+};
+document.head.appendChild(s);
+{% endblock %}

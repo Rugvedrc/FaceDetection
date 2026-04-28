@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Attendance Records{% endblock %}
+{% block page_title %}Attendance Records{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2>Filter Records</h2>
+    <div class="filter-row">
+      <div class="form-group-inline">
+        <label>From</label>
+        <input type="date" id="dateFrom" class="date-input"/>
+      </div>
+      <div class="form-group-inline">
+        <label>To</label>
+        <input type="date" id="dateTo" class="date-input"/>
+      </div>
+      <input type="text" id="deptFilter" class="search-input" placeholder="Department…"/>
+      <button class="btn btn-primary" onclick="loadRecords()">Apply</button>
+      <a id="exportBtn" class="btn btn-outline" href="#">Export CSV</a>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Student ID</th><th>Name</th><th>Department</th><th>Date</th><th>Time In</th><th>Status</th><th>Confidence</th></tr>
+      </thead>
+      <tbody id="recordsBody">
+        <tr><td colspan="7" class="empty-state">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer" id="tableFooter"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+const today = new Date().toISOString().split('T')[0];
+const weekAgo = new Date(Date.now()-7*86400000).toISOString().split('T')[0];
+document.getElementById('dateFrom').value = weekAgo;
+document.getElementById('dateTo').value   = today;
+
+async function loadRecords() {
+  const from = document.getElementById('dateFrom').value;
+  const to   = document.getElementById('dateTo').value;
+  const dept = document.getElementById('deptFilter').value.trim();
+  const tbody = document.getElementById('recordsBody');
+  tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Loading…</td></tr>';
+
+  const url = `/api/attendance?from=${from}&to=${to}&dept=${encodeURIComponent(dept)}`;
+  document.getElementById('exportBtn').href = `/api/attendance/export?from=${from}&to=${to}`;
+
+  const records = await fetch(url).then(r => r.json());
+  if (!records.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No records found.</td></tr>';
+    document.getElementById('tableFooter').textContent = '';
+    return;
+  }
+
+  tbody.innerHTML = records.map(r => `
+    <tr>
+      <td><code>${r.student_id}</code></td>
+      <td>${r.name}</td>
+      <td>${r.department||'—'}</td>
+      <td>${r.date}</td>
+      <td>${r.time_in}</td>
+      <td><span class="status-badge ${r.status==='Late'?'late':'present'}">${r.status}</span></td>
+      <td>
+        <div class="conf-bar-wrap">
+          <div class="conf-bar" style="width:${r.confidence}%"></div>
+          <span>${r.confidence}%</span>
+        </div>
+      </td>
+    </tr>`).join('');
+
+  document.getElementById('tableFooter').textContent = `Showing ${records.length} records`;
+}
+
+loadRecords();
+{% endblock %}

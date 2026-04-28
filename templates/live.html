@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Live Attendance{% endblock %}
+{% block page_title %}Live Attendance Marking{% endblock %}
+
+{% block content %}
+<div class="live-layout">
+  <!-- Camera panel -->
+  <div class="card live-camera-card">
+    <div class="card-header">
+      <h2>Live Feed</h2>
+      <div class="btn-row-sm">
+        <button class="btn btn-primary" id="startBtn">Start Camera</button>
+        <button class="btn btn-danger" id="stopBtn" disabled>Stop</button>
+      </div>
+    </div>
+    <div class="live-video-wrap" id="liveWrap">
+      <div class="camera-placeholder" id="livePlaceholder">
+        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/></svg>
+        <p>Click "Start Camera" to begin</p>
+      </div>
+      <video id="liveVideo" autoplay playsinline style="display:none"></video>
+      <canvas id="liveCanvas" style="display:none"></canvas>
+    </div>
+    <div class="live-status" id="liveStatus">
+      <div class="status-idle">Awaiting camera…</div>
+    </div>
+  </div>
+
+  <!-- Results panel -->
+  <div class="card live-results-card">
+    <div class="card-header">
+      <h2>Today's Marked</h2>
+      <span class="badge" id="markedCount">0</span>
+    </div>
+    <div class="result-list" id="resultList">
+      <div class="empty-state">Start the camera to mark attendance.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+let stream = null, running = false, markedIds = new Set();
+const video  = document.getElementById('liveVideo');
+const canvas = document.getElementById('liveCanvas');
+const placeholder = document.getElementById('livePlaceholder');
+const statusEl    = document.getElementById('liveStatus');
+const resultList  = document.getElementById('resultList');
+const markedCount = document.getElementById('markedCount');
+const startBtn = document.getElementById('startBtn');
+const stopBtn  = document.getElementById('stopBtn');
+
+startBtn.addEventListener('click', async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480, facingMode:'user' } });
+    video.srcObject = stream;
+    video.style.display = 'block';
+    placeholder.style.display = 'none';
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    running = true;
+    processLoop();
+  } catch(e) {
+    setStatus(`<div class="status-error">Camera error: ${e.message}</div>`);
+  }
+});
+
+stopBtn.addEventListener('click', () => {
+  running = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.style.display = 'none';
+  placeholder.style.display = 'flex';
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  setStatus('<div class="status-idle">Camera stopped.</div>');
+});
+
+async function processLoop() {
+  if (!running) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width  = video.videoWidth  || 640;
+  canvas.height = video.videoHeight || 480;
+  ctx.drawImage(video, 0, 0);
+  const b64 = canvas.toDataURL('image/jpeg', 0.85);
+
+  try {
+    const res = await fetch('/api/recognize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frame: b64 })
+    });
+    const data = await res.json();
+    if (data.success && data.results && data.results.length > 0) {
+      handleResults(data.results);
+    } else if (data.status === 'no_face') {
+      setStatus('<div class="status-idle">No face detected — please look at the camera.</div>');
+    }
+  } catch(e) { /* network blip, ignore */ }
+
+  setTimeout(processLoop, 800);
+}
+
+function handleResults(results) {
+  results.forEach(r => {
+    if (r.name === 'Unknown') {
+      setStatus('<div class="status-unknown">⚠ Unknown face detected — not registered</div>');
+      return;
+    }
+    const conf = r.confidence || 0;
+    const votes = r.votes || 0;
+    const vmax  = r.vote_max || 3;
+
+    if (r.marked) {
+      setStatus(`<div class="status-success">✅ <strong>${r.name}</strong> — ${r.status} @ ${r.time} &nbsp;·&nbsp; ${conf}% confidence</div>`);
+      if (!markedIds.has(r.student_id)) {
+        markedIds.add(r.student_id);
+        addResultCard(r);
+        markedCount.textContent = markedIds.size;
+      }
+    } else if (r.status === 'Already Marked') {
+      setStatus(`<div class="status-info">ℹ <strong>${r.name}</strong> already marked today (${conf}%)</div>`);
+    } else if (r.status && r.status.startsWith('Verifying')) {
+      const pct = Math.round((votes / vmax) * 100);
+      setStatus(`<div class="status-verifying">
+        🔍 Verifying <strong>${r.name}</strong> — ${conf}% &nbsp;
+        <span class="mini-bar-wrap"><span class="mini-bar-fill" style="width:${pct}%"></span></span>
+        ${votes}/${vmax}
+      </div>`);
+    }
+  });
+}
+
+
+function addResultCard(r) {
+  if (resultList.querySelector('.empty-state')) resultList.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'result-card';
+  div.innerHTML = `
+    <div class="avatar">${r.name[0]}</div>
+    <div class="result-info">
+      <span class="result-name">${r.name}</span>
+      <span class="result-dept">${r.department||'—'}</span>
+    </div>
+    <div class="result-right">
+      <span class="status-badge ${r.status==='Late'?'late':'present'}">${r.status}</span>
+      <span class="result-conf">${r.confidence}%</span>
+    </div>`;
+  resultList.prepend(div);
+}
+
+function setStatus(html) { statusEl.innerHTML = html; }
+{% endblock %}

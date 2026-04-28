@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environment
+venv/
+env/
+.venv/
+ENV/
+
+# Flask / app data
+attendance.db
+attendance.csv
+instance/
+
+# Face data & exports (private — do not commit)
+data/faces/
+data/exports/
+
+# Downloaded AI model files (large, auto-downloaded on first run)
+models/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Env files
+.env
+.env.local
+*.env
+
+# Logs
+*.log
