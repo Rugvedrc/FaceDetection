@@ -47,3 +47,7 @@ desktop.ini
 
 # Logs
 *.log
+
+# Legacy face-recognition training data (biometric)
+data/trainer.yml
+data/labels.txt
